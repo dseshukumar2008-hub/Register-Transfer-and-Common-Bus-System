@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Register Transfer and Common Bus Simulator</title>
+<meta name="claude:search" content="Interactive simulator of a register transfer system: four 8-bit registers, a 4-to-1 multiplexer, a common bus and a 2-to-4 decoder. Pick a source and destination register, press the clock and watch the data travel along the bus. Made for a Computer Organization and Architecture project demo.">
+<style>
+:root{--bg:#f3f1ec;--card:#fffdf8;--tx:#1c2430;--mut:#667085;--ln:#a9b0bd;--src:#d9480f;--dst:#2b8a3e;--bus:#1971c2;--ac:#243b6b;--flash:#d3f0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10151f;--card:#18202e;--tx:#e8ecf3;--mut:#93a0b4;--ln:#4a566b;--src:#ff8a4c;--dst:#5fd37a;--bus:#5aa9f5;--ac:#8fb0f0;--flash:#1f4d2c}}
+:root[data-theme="dark"]{--bg:#10151f;--card:#18202e;--tx:#e8ecf3;--mut:#93a0b4;--ln:#4a566b;--src:#ff8a4c;--dst:#5fd37a;--bus:#5aa9f5;--ac:#8fb0f0;--flash:#1f4d2c}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+main{max-width:1400px;margin:0 auto;padding:18px 16px 30px}
+h1{font:700 22px/1.2 Georgia,"Times New Roman",serif;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:14px;margin-bottom:12px}
+.workspace{display:flex;gap:14px;align-items:stretch;margin-bottom:12px}
+.controls-panel{flex:0 0 35%;min-width:0;display:flex;flex-direction:column;gap:12px;margin-bottom:0}
+.circuit-panel{flex:1 1 65%;min-width:0;display:flex;align-items:center;justify-content:center;margin-bottom:0}
+svg{width:100%;max-width:920px;height:auto;display:block}
+.w{fill:none;stroke:var(--ln);stroke-width:2.5}
+.w.on{stroke:var(--src);stroke-width:4}.w.bus.on{stroke:var(--bus)}.w.dst.on{stroke:var(--dst);stroke-width:4}
+.blk{fill:var(--card);stroke:var(--ac);stroke-width:2}
+.blk.mux-on{stroke:var(--bus);stroke-width:4;fill:rgba(25,113,194,0.16)}
+.reg.src{stroke:var(--src);stroke-width:4}.reg.dst{stroke:var(--dst);stroke-width:4}.reg.flash{fill:var(--flash)}
+text{fill:var(--tx);font-family:"Segoe UI",system-ui,sans-serif}
+.mono{font-family:Consolas,"Courier New",monospace;font-weight:700}
+.m{fill:var(--mut)}
+.ctl-stack{display:flex;flex-direction:column;gap:10px}
+.ctl-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.load-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.load-row .full{grid-column:1 / -1}
+.btn-full{width:100%}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
+select,input[type=text]{width:100%;padding:8px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit;box-sizing:border-box}
+button{padding:9px 14px;border:0;border-radius:6px;background:var(--ac);color:var(--bg);font:600 15px inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--ln)}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--bus);outline-offset:2px}
+.sig{display:flex;flex-wrap:wrap;gap:6px}
+.sig span{border:1px solid var(--ln);border-radius:6px;padding:3px 8px;font:600 12.5px Consolas,monospace}
+.sig span.hi{background:var(--dst);color:var(--bg);border-color:var(--dst)}
+#rt{font:700 18px Consolas,monospace;color:var(--ac);margin:2px 0}
+.divider{border:0;border-top:1px solid var(--ln);margin:2px 0;opacity:.5}
+.status-panel{display:flex;flex-direction:column;gap:12px}
+#note{font-weight:600;min-height:1.5em;margin:0}
+.reg-snapshots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.snap-card{border:1px solid var(--ln);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.snap-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 6px}
+.snap-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font:600 13px Consolas,monospace}
+.snap-item{padding:4px 6px;border-radius:6px;background:var(--card);border:1px solid var(--ln);text-align:center}
+.snap-item.updated{background:var(--flash);border:2px solid var(--dst);color:var(--tx)}
+.upd-badge{display:inline-block;margin-top:3px;padding:1px 6px;border-radius:4px;background:var(--dst);color:var(--bg);font-size:10px;font-weight:700;letter-spacing:.04em}
+#log{margin:0;padding-left:18px;max-height:130px;overflow:auto;color:var(--mut);font-size:13px}
+@media(max-width:900px){
+ .workspace{flex-direction:column}
+ .controls-panel,.circuit-panel{flex:1 1 auto;width:100%}
+ .reg-snapshots{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+ .ctl-row,.load-row{grid-template-columns:1fr}
+ .snap-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style></head><body><main>
+<h1>Register Transfer and Common Bus</h1>
+<p class="sub">Four 8-bit registers share one bus. Choose a source and a destination, set T, then press the clock.</p>
+<div class="workspace">
+ <aside class="box controls-panel" aria-label="Simulator controls">
+  <div class="ctl-stack">
+   <div><label for="src">Source (S1 S0)</label><select id="src"></select></div>
+   <div><label for="dst">Destination (D1 D0)</label><select id="dst"></select></div>
+   <div class="ctl-row">
+    <div><label for="t">Transfer enable T</label><select id="t"><option value="1">T = 1 (on)</option><option value="0">T = 0 (off)</option></select></div>
+    <div><label for="spd">Speed</label><select id="spd"><option value="1.4">Slow</option><option value="0.8" selected>Normal</option><option value="0.4">Fast</option></select></div>
+   </div>
+   <button id="go" class="btn-full">Clock pulse</button>
+  </div>
+  <hr class="divider">
+  <div class="sig" id="sig"></div>
+  <p id="rt"></p>
+  <hr class="divider">
+  <div class="load-row">
+   <div><label for="lr">Load a value into</label><select id="lr"></select></div>
+   <div><label for="lv">Decimal 0-255 or 8-bit binary</label><input type="text" id="lv" value="42"></div>
+   <div class="full"><button class="sec btn-full" id="ld">Load value</button></div>
+  </div>
+  <button class="sec btn-full" id="rs">Reset registers</button>
+ </aside>
+ <section class="box circuit-panel" aria-label="Live circuit diagram">
+  <svg id="svg" viewBox="0 0 920 450" role="img" aria-label="Circuit: registers R0 to R3, 4 to 1 multiplexer, common bus, 2 to 4 decoder"></svg>
+ </section>
+</div>
+<section class="box status-panel" aria-label="Execution details and history">
+ <p id="note"></p>
+ <div class="reg-snapshots">
+  <div class="snap-card">
+   <p class="snap-title">Before-transfer register values</p>
+   <div class="snap-grid" id="before-vals"></div>
+  </div>
+  <div class="snap-card">
+   <p class="snap-title">After-transfer register values</p>
+   <div class="snap-grid" id="after-vals"></div>
+  </div>
+ </div>
+ <div>
+  <p class="snap-title">Transfer history</p>
+  <ol id="log" reversed></ol>
+ </div>
+</section>
+<script>
+const X=[80,260,440,620],DEF=[10,12,3,6];let reg=DEF.slice(),busy=false;
+const $=i=>document.getElementById(i),b8=v=>v.toString(2).padStart(8,'0'),b2=v=>v.toString(2).padStart(2,'0');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),F=()=>+$('spd').value;
+let s='';
+s+=`<path id="busw" class="w bus" d="M820 230H110"/><path id="outw" class="w" d="M400 100V60H820V230"/>`;
+X.forEach((x,i)=>{
+ s+=`<path id="wo${i}" class="w" d="M${x+35} 320V140"/><path id="wi${i}" class="w dst" d="M${x+105} 230V320"/><circle cx="${x+105}" cy="230" r="4" fill="var(--bus)"/>`;
+ s+=`<path id="wc${i}" class="w dst" d="M${805+i*25} 390V${400+i*10}H${x+70}V380"/>`;
+ s+=`<rect id="r${i}" class="blk reg" x="${x}" y="320" width="140" height="60" rx="8"/><text x="${x+10}" y="338" font-weight="700">R${i}</text><text id="d${i}" x="${x+130}" y="338" text-anchor="end" class="m" font-size="12"></text><text id="v${i}" x="${x+70}" y="368" text-anchor="middle" class="mono" font-size="18"></text><text x="${x+105}" y="312" text-anchor="middle" class="m" font-size="11">in</text><text x="${x+35}" y="312" text-anchor="middle" class="m" font-size="11">out</text><text x="${x+70}" y="396" text-anchor="middle" class="m" font-size="11" id="ll${i}">L${i}=0</text>`;
+});
+s+=`<polygon id="mux" class="blk" points="100,100 700,100 740,140 60,140"/><text x="400" y="127" text-anchor="middle" font-weight="700">4-to-1 MUX (8-bit)</text><text id="ms" x="110" y="80" class="mono m" font-size="13"></text><path class="w" d="M110 84V100"/>`;
+s+=`<text id="bv" x="125" y="218" class="mono" font-size="14" fill="var(--bus)">BUS</text><text x="845" y="150" class="m" font-size="13" text-anchor="middle">Common</text><text x="845" y="166" class="m" font-size="13" text-anchor="middle">bus</text>`;
+s+=`<rect class="blk" x="790" y="290" width="120" height="100" rx="8"/><text x="850" y="312" text-anchor="middle" font-weight="700" font-size="13">2-to-4 Decoder</text><text id="ds" x="850" y="332" text-anchor="middle" class="mono m" font-size="12"></text><text x="850" y="350" text-anchor="middle" class="m" font-size="11">enable = T</text>`;
+s+=`<g id="pk" opacity="0"><rect x="-38" y="-11" width="76" height="22" rx="11" fill="var(--src)"/><text id="pt" text-anchor="middle" y="5" class="mono" font-size="13" style="fill:var(--card)"></text></g>`;
+$('svg').innerHTML=s;
+const opt=n=>[0,1,2,3].map(i=>`<option value="${i}">R${i}  (${b2(i)})</option>`).join('');
+['src','dst','lr'].forEach(id=>$(id).innerHTML=opt());$('dst').value=2;
+function draw(){reg.forEach((v,i)=>{$('v'+i).textContent=b8(v);$('d'+i).textContent='= '+v});sig();}
+function sig(l=-1){const a=+$('src').value,d=+$('dst').value,t=$('t').value;
+ $('ms').textContent='S1S0 = '+b2(a);$('ds').textContent='D1D0 = '+b2(d);
+ $('sig').innerHTML=[`S1S0=${b2(a)}`,`D1D0=${b2(d)}`,`T=${t}`,...[0,1,2,3].map(i=>`L${i}=${l===i?1:0}`)].map((x,k)=>`<span class="${k>2&&x.endsWith('1')?'hi':''}">${x}</span>`).join('');
+ [0,1,2,3].forEach(i=>$('ll'+i).textContent=`L${i}=${l===i?1:0}`);
+ $('rt').textContent=t==='1'?`R${d} ← R${a}`:`T = 0 : no transfer`;}
+const on=(id,c,f=true)=>$(id).classList.toggle(c,f);
+function clear(){document.querySelectorAll('.on,.src,.dst,.flash,.mux-on').forEach(e=>e.classList.remove('on','src','dst','flash','mux-on'));$('pk').setAttribute('opacity',0);$('bv').textContent='BUS';}
+async function move(pts,txt){const pk=$('pk');$('pt').textContent=txt;pk.setAttribute('opacity',1);
+ for(let k=1;k<pts.length;k++){const[a,b]=[pts[k-1],pts[k]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),ms=len*F()*1.8,t0=performance.now();
+  await new Promise(r=>{(function f(n){const p=Math.min(1,(n-t0)/ms);pk.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*p},${a[1]+(b[1]-a[1])*p})`);p<1?requestAnimationFrame(f):r()})(t0)})}}
+function log(m){const li=document.createElement('li');li.textContent=m;$('log').prepend(li)}
+function snap(id,vals,changedIdx=-1){$(id).innerHTML=vals.map((v,i)=>`<div class="snap-item${i===changedIdx?' updated':''}">R${i}: ${v} (${b8(v)})${i===changedIdx?'<br><span class="upd-badge">UPDATED</span>':''}</div>`).join('')}
+async function run(){if(busy)return;busy=true;$('go').disabled=true;clear();
+ const before=reg.slice();snap('before-vals',before);
+ const a=+$('src').value,d=+$('dst').value,t=$('t').value==='1',v=reg[a],x=X[a]+35,y=X[d]+105;sig();
+ $('note').textContent=`Step 1: S1S0 = ${b2(a)} makes the MUX pick R${a}.`;on('r'+a,'src');on('wo'+a,'on');await sleep(900*F());
+ $('note').textContent=`Step 2: the value ${b8(v)} goes through the MUX onto the common bus.`;
+ on('outw','on');on('mux','mux-on');await move([[x,320],[x,120],[400,120]],b8(v));on('mux','mux-on',false);
+ await move([[400,120],[400,60],[820,60],[820,230]],b8(v));on('busw','on');on('busw','bus');$('bv').textContent='BUS = '+b8(v);
+ if(!t){$('note').textContent=`Step 3: T = 0, so the decoder is disabled. All L lines stay 0.`;await move([[820,230],[y,230],[y,300]],b8(v));$('pk').setAttribute('opacity',0);
+  await sleep(500*F());$('note').textContent='Result: no register loads, so every register keeps its value.';snap('after-vals',reg);log(`R${d} ← R${a} blocked (T = 0)`);}
+ else{$('note').textContent=`Step 3: T = 1, D1D0 = ${b2(d)}, so the decoder raises L${d}. Only R${d} may load.`;sig(d);on('wc'+d,'on');on('r'+d,'dst');await sleep(700*F());
+  await move([[820,230],[y,230],[y,320]],b8(v));on('wi'+d,'on');
+  $('note').textContent=`Step 4: on the clock edge R${d} stores ${b8(v)}.`;await sleep(500*F());
+  reg[d]=v;draw();sig(d);on('r'+d,'flash');$('pk').setAttribute('opacity',0);
+  snap('after-vals',reg,before[d]!==v?d:-1);log(`R${d} ← R${a} : ${b8(v)} (${v})`);}
+ busy=false;$('go').disabled=false;}
+$('go').onclick=run;['src','dst','t'].forEach(i=>$(i).onchange=()=>{if(!busy){clear();sig();$('note').textContent='';}});
+$('ld').onclick=()=>{if(busy)return;let q=$('lv').value.trim(),n=/^[01]{8}$/.test(q)?parseInt(q,2):/^\d{1,3}$/.test(q)?+q:-1;
+ if(n<0||n>255){$('note').textContent='Enter a decimal from 0 to 255 or exactly 8 binary digits.';return}
+ const i=+$('lr').value;reg[i]=n;clear();draw();on('r'+i,'flash');log(`R${i} loaded directly with ${b8(n)} (${n})`);$('note').textContent=`R${i} now holds ${b8(n)}.`};
+$('rs').onclick=()=>{if(busy)return;reg=DEF.slice();clear();draw();snap('before-vals',reg);snap('after-vals',reg);$('log').innerHTML='';$('note').textContent='Registers reset.'};
+draw();snap('before-vals',reg);snap('after-vals',reg);
+</script></main></body></html>
