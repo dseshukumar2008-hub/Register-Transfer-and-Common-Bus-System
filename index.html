@@ -134,24 +134,24 @@ function sig(l=-1){const a=+$('src').value,d=+$('dst').value,t=$('t').value;
 const on=(id,c,f=true)=>$(id).classList.toggle(c,f);
 function clear(){document.querySelectorAll('.on,.src,.dst,.flash,.mux-on').forEach(e=>e.classList.remove('on','src','dst','flash','mux-on'));$('pk').setAttribute('opacity',0);$('bv').textContent='BUS';}
 async function move(pts,txt){const pk=$('pk');$('pt').textContent=txt;pk.setAttribute('opacity',1);
- for(let k=1;k<pts.length;k++){const[a,b]=[pts[k-1],pts[k]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),ms=len*F()*1.8,t0=performance.now();
+ for(let k=1;k<pts.length;k++){const[a,b]=[pts[k-1],pts[k]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),ms=len*F()*3.2,t0=performance.now();
   await new Promise(r=>{(function f(n){const p=Math.min(1,(n-t0)/ms);pk.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*p},${a[1]+(b[1]-a[1])*p})`);p<1?requestAnimationFrame(f):r()})(t0)})}}
 function log(m){const li=document.createElement('li');li.textContent=m;$('log').prepend(li)}
 function snap(id,vals,changedIdx=-1){$(id).innerHTML=vals.map((v,i)=>`<div class="snap-item${i===changedIdx?' updated':''}">R${i}: ${v} (${b8(v)})${i===changedIdx?'<br><span class="upd-badge">UPDATED</span>':''}</div>`).join('')}
-async function run(){if(busy)return;busy=true;$('go').disabled=true;clear();
+async function run(){if(busy)return;clear();
  const before=reg.slice();snap('before-vals',before);
  const a=+$('src').value,d=+$('dst').value,t=$('t').value==='1',v=reg[a],x=X[a]+35,y=X[d]+105;sig();
+ if(!t){$('note').textContent='Transfer Disabled – No Data Transfer Performed.';snap('after-vals',reg);log(`R${d} ← R${a} blocked (T = 0)`);return;}
+ busy=true;$('go').disabled=true;
  $('note').textContent=`Step 1: S1S0 = ${b2(a)} makes the MUX pick R${a}.`;on('r'+a,'src');on('wo'+a,'on');await sleep(900*F());
  $('note').textContent=`Step 2: the value ${b8(v)} goes through the MUX onto the common bus.`;
  on('outw','on');on('mux','mux-on');await move([[x,320],[x,120],[400,120]],b8(v));on('mux','mux-on',false);
  await move([[400,120],[400,60],[820,60],[820,230]],b8(v));on('busw','on');on('busw','bus');$('bv').textContent='BUS = '+b8(v);
- if(!t){$('note').textContent=`Step 3: T = 0, so the decoder is disabled. All L lines stay 0.`;await move([[820,230],[y,230],[y,300]],b8(v));$('pk').setAttribute('opacity',0);
-  await sleep(500*F());$('note').textContent='Result: no register loads, so every register keeps its value.';snap('after-vals',reg);log(`R${d} ← R${a} blocked (T = 0)`);}
- else{$('note').textContent=`Step 3: T = 1, D1D0 = ${b2(d)}, so the decoder raises L${d}. Only R${d} may load.`;sig(d);on('wc'+d,'on');on('r'+d,'dst');await sleep(700*F());
-  await move([[820,230],[y,230],[y,320]],b8(v));on('wi'+d,'on');
-  $('note').textContent=`Step 4: on the clock edge R${d} stores ${b8(v)}.`;await sleep(500*F());
-  reg[d]=v;draw();sig(d);on('r'+d,'flash');$('pk').setAttribute('opacity',0);
-  snap('after-vals',reg,before[d]!==v?d:-1);log(`R${d} ← R${a} : ${b8(v)} (${v})`);}
+ $('note').textContent=`Step 3: T = 1, D1D0 = ${b2(d)}, so the decoder raises L${d}. Only R${d} may load.`;sig(d);on('wc'+d,'on');on('r'+d,'dst');await sleep(700*F());
+ await move([[820,230],[y,230],[y,320]],b8(v));on('wi'+d,'on');
+ $('note').textContent=`Step 4: on the clock edge R${d} stores ${b8(v)}.`;await sleep(500*F());
+ reg[d]=v;draw();sig(d);on('r'+d,'flash');$('pk').setAttribute('opacity',0);
+ snap('after-vals',reg,before[d]!==v?d:-1);log(`R${d} ← R${a} : ${b8(v)} (${v})`);
  busy=false;$('go').disabled=false;}
 $('go').onclick=run;['src','dst','t'].forEach(i=>$(i).onchange=()=>{if(!busy){clear();sig();$('note').textContent='';}});
 $('ld').onclick=()=>{if(busy)return;let q=$('lv').value.trim(),n=/^[01]{8}$/.test(q)?parseInt(q,2):/^\d{1,3}$/.test(q)?+q:-1;
