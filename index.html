@@ -74,6 +74,10 @@ button:disabled{opacity:.5;cursor:wait}
     <div><label for="spd">Speed</label><select id="spd"><option value="1.4">Slow</option><option value="0.8" selected>Normal</option><option value="0.4">Fast</option></select></div>
    </div>
    <button id="go" class="btn-full">Clock pulse</button>
+   <div class="ctl-row">
+    <button class="sec" id="pause" disabled>Pause</button>
+    <button class="sec" id="resume" disabled>Resume</button>
+   </div>
   </div>
   <hr class="divider">
   <div class="sig" id="sig"></div>
@@ -108,9 +112,23 @@ button:disabled{opacity:.5;cursor:wait}
  </div>
 </section>
 <script>
-const X=[80,260,440,620],DEF=[10,12,3,6];let reg=DEF.slice(),busy=false;
+const X=[80,260,440,620],DEF=[10,12,3,6],KEY='rt_bus_reg_v1';
+function loadReg(){try{const d=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(d)&&d.length===4&&d.every(v=>Number.isInteger(v)&&v>=0&&v<=255))return d}catch{}return DEF.slice()}
+function saveReg(){try{localStorage.setItem(KEY,JSON.stringify(reg))}catch{}}
+let reg=loadReg(),busy=false,paused=false,resumeResolve=null,runId=0;
 const $=i=>document.getElementById(i),b8=v=>v.toString(2).padStart(8,'0'),b2=v=>v.toString(2).padStart(2,'0');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms)),F=()=>+$('spd').value;
+const F=()=>+$('spd').value;
+function waitIfPaused(){return paused?new Promise(r=>{resumeResolve=r}):Promise.resolve()}
+async function sleep(ms,id){
+ let rem=ms,last=performance.now();
+ while(rem>0){
+  if(id!==runId)return false;
+  if(paused){await waitIfPaused();last=performance.now();continue;}
+  await new Promise(r=>requestAnimationFrame(r));
+  const now=performance.now();rem-=now-last;last=now;
+ }
+ return id===runId;
+}
 let s='';
 s+=`<path id="busw" class="w bus" d="M820 230H110"/><path id="outw" class="w" d="M400 100V60H820V230"/>`;
 X.forEach((x,i)=>{
@@ -133,30 +151,41 @@ function sig(l=-1){const a=+$('src').value,d=+$('dst').value,t=$('t').value;
  $('rt').textContent=t==='1'?`R${d} ← R${a}`:`T = 0 : no transfer`;}
 const on=(id,c,f=true)=>$(id).classList.toggle(c,f);
 function clear(){document.querySelectorAll('.on,.src,.dst,.flash,.mux-on').forEach(e=>e.classList.remove('on','src','dst','flash','mux-on'));$('pk').setAttribute('opacity',0);$('bv').textContent='BUS';}
-async function move(pts,txt){const pk=$('pk');$('pt').textContent=txt;pk.setAttribute('opacity',1);
- for(let k=1;k<pts.length;k++){const[a,b]=[pts[k-1],pts[k]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),ms=len*F()*3.2,t0=performance.now();
-  await new Promise(r=>{(function f(n){const p=Math.min(1,(n-t0)/ms);pk.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*p},${a[1]+(b[1]-a[1])*p})`);p<1?requestAnimationFrame(f):r()})(t0)})}}
+async function move(pts,txt,id){const pk=$('pk');$('pt').textContent=txt;pk.setAttribute('opacity',1);
+ for(let k=1;k<pts.length;k++){const[a,b]=[pts[k-1],pts[k]],len=Math.hypot(b[0]-a[0],b[1]-a[1]);let prog=0,last=performance.now();
+  while(prog<1){
+   if(id!==runId)return false;
+   if(paused){await waitIfPaused();last=performance.now();continue;}
+   await new Promise(r=>requestAnimationFrame(r));
+   const now=performance.now(),ms=len*F()*3.2;
+   prog=Math.min(1,prog+(now-last)/ms);last=now;
+   pk.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*prog},${a[1]+(b[1]-a[1])*prog})`);
+  }}
+ return id===runId;}
 function log(m){const li=document.createElement('li');li.textContent=m;$('log').prepend(li)}
 function snap(id,vals,changedIdx=-1){$(id).innerHTML=vals.map((v,i)=>`<div class="snap-item${i===changedIdx?' updated':''}">R${i}: ${v} (${b8(v)})${i===changedIdx?'<br><span class="upd-badge">UPDATED</span>':''}</div>`).join('')}
 async function run(){if(busy)return;clear();
  const before=reg.slice();snap('before-vals',before);
  const a=+$('src').value,d=+$('dst').value,t=$('t').value==='1',v=reg[a],x=X[a]+35,y=X[d]+105;sig();
  if(!t){$('note').textContent='Transfer Disabled – No Data Transfer Performed.';snap('after-vals',reg);log(`R${d} ← R${a} blocked (T = 0)`);return;}
- busy=true;$('go').disabled=true;
- $('note').textContent=`Step 1: S1S0 = ${b2(a)} makes the MUX pick R${a}.`;on('r'+a,'src');on('wo'+a,'on');await sleep(900*F());
+ const id=++runId;paused=false;busy=true;$('go').disabled=true;$('pause').disabled=false;$('resume').disabled=true;
+ $('note').textContent=`Step 1: S1S0 = ${b2(a)} makes the MUX pick R${a}.`;on('r'+a,'src');on('wo'+a,'on');if(!await sleep(900*F(),id))return;
  $('note').textContent=`Step 2: the value ${b8(v)} goes through the MUX onto the common bus.`;
- on('outw','on');on('mux','mux-on');await move([[x,320],[x,120],[400,120]],b8(v));on('mux','mux-on',false);
- await move([[400,120],[400,60],[820,60],[820,230]],b8(v));on('busw','on');on('busw','bus');$('bv').textContent='BUS = '+b8(v);
- $('note').textContent=`Step 3: T = 1, D1D0 = ${b2(d)}, so the decoder raises L${d}. Only R${d} may load.`;sig(d);on('wc'+d,'on');on('r'+d,'dst');await sleep(700*F());
- await move([[820,230],[y,230],[y,320]],b8(v));on('wi'+d,'on');
- $('note').textContent=`Step 4: on the clock edge R${d} stores ${b8(v)}.`;await sleep(500*F());
- reg[d]=v;draw();sig(d);on('r'+d,'flash');$('pk').setAttribute('opacity',0);
+ on('outw','on');on('mux','mux-on');if(!await move([[x,320],[x,120],[400,120]],b8(v),id))return;on('mux','mux-on',false);
+ if(!await move([[400,120],[400,60],[820,60],[820,230]],b8(v),id))return;on('busw','on');on('busw','bus');$('bv').textContent='BUS = '+b8(v);
+ $('note').textContent=`Step 3: T = 1, D1D0 = ${b2(d)}, so the decoder raises L${d}. Only R${d} may load.`;sig(d);on('wc'+d,'on');on('r'+d,'dst');if(!await sleep(700*F(),id))return;
+ if(!await move([[820,230],[y,230],[y,320]],b8(v),id))return;on('wi'+d,'on');
+ $('note').textContent=`Step 4: on the clock edge R${d} stores ${b8(v)}.`;if(!await sleep(500*F(),id))return;
+ reg[d]=v;saveReg();draw();sig(d);on('r'+d,'flash');$('pk').setAttribute('opacity',0);
  snap('after-vals',reg,before[d]!==v?d:-1);log(`R${d} ← R${a} : ${b8(v)} (${v})`);
- busy=false;$('go').disabled=false;}
+ busy=false;paused=false;$('go').disabled=false;$('pause').disabled=true;$('resume').disabled=true;}
+$('pause').onclick=()=>{if(!busy||paused)return;paused=true;$('pause').disabled=true;$('resume').disabled=false;};
+$('resume').onclick=()=>{if(!busy||!paused)return;paused=false;$('pause').disabled=false;$('resume').disabled=true;if(resumeResolve){const r=resumeResolve;resumeResolve=null;r();}};
 $('go').onclick=run;['src','dst','t'].forEach(i=>$(i).onchange=()=>{if(!busy){clear();sig();$('note').textContent='';}});
 $('ld').onclick=()=>{if(busy)return;let q=$('lv').value.trim(),n=/^[01]{8}$/.test(q)?parseInt(q,2):/^\d{1,3}$/.test(q)?+q:-1;
  if(n<0||n>255){$('note').textContent='Enter a decimal from 0 to 255 or exactly 8 binary digits.';return}
- const i=+$('lr').value;reg[i]=n;clear();draw();on('r'+i,'flash');log(`R${i} loaded directly with ${b8(n)} (${n})`);$('note').textContent=`R${i} now holds ${b8(n)}.`};
-$('rs').onclick=()=>{if(busy)return;reg=DEF.slice();clear();draw();snap('before-vals',reg);snap('after-vals',reg);$('log').innerHTML='';$('note').textContent='Registers reset.'};
+ const i=+$('lr').value;reg[i]=n;saveReg();clear();draw();on('r'+i,'flash');log(`R${i} loaded directly with ${b8(n)} (${n})`);$('note').textContent=`R${i} now holds ${b8(n)}.`};
+$('rs').onclick=()=>{runId++;paused=false;if(resumeResolve){const r=resumeResolve;resumeResolve=null;r();}busy=false;$('go').disabled=false;$('pause').disabled=true;$('resume').disabled=true;
+ reg=DEF.slice();saveReg();clear();draw();snap('before-vals',reg);snap('after-vals',reg);$('log').innerHTML='';$('note').textContent='Registers reset.'};
 draw();snap('before-vals',reg);snap('after-vals',reg);
 </script></main></body></html>
